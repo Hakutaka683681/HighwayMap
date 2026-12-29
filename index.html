@@ -1,0 +1,2429 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HighwayMap v0.1 — 全国高速道路マップ</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    /* =====================================================================
+     * 1. デザインシステム / カスタムプロパティ
+     * ===================================================================== */
+    :root {
+      --nexco-green: #00703c;
+      --nexco-green-dark: #00542c;
+      --nexco-green-bright: #008c4a;
+      --cat-nexco: #007a3d;
+      --cat-urban: #0284c7;
+      --cat-honshi: #0d9488;
+
+      --lv1: #22c55e;
+      --lv2: #84cc16;
+      --lv3: #eab308;
+      --lv4: #f97316;
+      --lv5: #ef4444;
+
+      --bg-app: #f1f5f9;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-header: #0f172a;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.12);
+      --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.16);
+      --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.22);
+
+      --header-height: 58px;
+      --panel-width: 400px;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font-sans: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      max-width: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text-main);
+      background: var(--bg-app);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+    }
+
+    body:not(.is-ready) .seg-btn,
+    body:not(.is-ready) .basemap-btn {
+      transition: none !important;
+    }
+
+    /* =====================================================================
+     * 2. ヘッダーバー
+     * ===================================================================== */
+    .app-header {
+      height: var(--header-height);
+      background: linear-gradient(135deg, #0b192c 0%, #0f2938 60%, #004d2a 100%);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      gap: 12px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.28);
+      position: relative;
+      z-index: 1200;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--nexco-green);
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    .brand-title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .version-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+
+    .brand-subtitle {
+      font-size: 11px;
+      color: rgba(226, 232, 240, 0.8);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: rgba(241, 245, 249, 0.85);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .seg-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+
+    .seg-btn.is-active {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+    }
+
+    .header-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.16s ease, border-color 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .header-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    /* =====================================================================
+     * 3. メインレイアウト（PC: 左マップ + 右サイドパネル）
+     * ===================================================================== */
+    .workspace {
+      display: flex;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .map-stage {
+      flex: 1 1 auto;
+      position: relative;
+      min-width: 0;
+      height: 100%;
+      background: #dce5ef;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* マップ左上のベースマップ切替 */
+    .map-basemap-bar {
+      position: absolute;
+      top: 12px;
+      left: 56px;
+      z-index: 800;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      padding: 4px;
+      border-radius: 9px;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .basemap-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .basemap-btn:hover {
+      background: #e2e8f0;
+      color: var(--text-main);
+    }
+
+    .basemap-btn.is-active {
+      background: #0f172a;
+      color: #ffffff;
+    }
+
+    /* 選択中バナー（マップ上部中央） */
+    .map-selection-pill {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 800;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.9);
+      color: #ffffff;
+      padding: 6px 10px 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: var(--shadow-md);
+      backdrop-filter: blur(8px);
+      max-width: calc(100% - 24px);
+    }
+
+    .map-selection-pill > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .map-selection-pill.is-visible {
+      display: inline-flex;
+    }
+
+    .pill-reset-btn {
+      appearance: none;
+      border: none;
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .pill-reset-btn:hover {
+      background: rgba(255, 255, 255, 0.34);
+    }
+
+    /* 凡例カード（マップ左下） */
+    .map-legend {
+      position: absolute;
+      bottom: 24px;
+      left: 12px;
+      z-index: 800;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      box-shadow: var(--shadow-sm);
+      min-width: 170px;
+      font-size: 11px;
+    }
+
+    .legend-title {
+      font-weight: 800;
+      color: var(--text-main);
+      margin: 0 0 6px 0;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .legend-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text-sub);
+      font-weight: 600;
+    }
+
+    .legend-swatch {
+      width: 22px;
+      height: 5px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    /* ホバー用NEXCO標識風ツールチップ */
+    .leaflet-tooltip.hw-tooltip {
+      background: rgba(15, 23, 42, 0.95);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 8px;
+      padding: 8px 11px;
+      box-shadow: var(--shadow-md);
+      font-family: var(--font-sans);
+      pointer-events: none;
+    }
+
+    .leaflet-tooltip.hw-tooltip::before {
+      border-top-color: rgba(15, 23, 42, 0.95);
+    }
+
+    .tt-top {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 3px;
+    }
+
+    .tt-code {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #ffffff;
+      background: var(--nexco-green);
+      letter-spacing: 0.03em;
+    }
+
+    .tt-name {
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .tt-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+
+    .tt-lv {
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      color: #0f172a;
+      font-size: 10px;
+    }
+
+    /* 施設ピンアイコン */
+    .hw-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 800;
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.4);
+      line-height: 1;
+      letter-spacing: 0.02em;
+    }
+
+    .hw-pin--IC { background: #15803d; }
+    .hw-pin--SIC { background: #16a34a; }
+    .hw-pin--JCT { background: #1d4ed8; }
+    .hw-pin--SA { background: #ea580c; }
+    .hw-pin--PA { background: #d97706; }
+
+    /* =====================================================================
+     * 4. 右サイドパネル（情報タブ・クイック路線一覧）
+     * ===================================================================== */
+    .info-panel {
+      width: var(--panel-width);
+      flex: 0 0 var(--panel-width);
+      height: 100%;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 900;
+      box-shadow: -4px 0 18px rgba(15, 23, 42, 0.08);
+    }
+
+    .sheet-handle {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .sheet-grip {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      margin: 0 auto 2px;
+    }
+
+    .sheet-handle-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-sub);
+    }
+
+    .panel-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    /* 未選択時ビュー */
+    .intro-card {
+      background: linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%);
+      border: 1px solid #bae6fd;
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .intro-card h2 {
+      margin: 0 0 6px 0;
+      font-size: 14px;
+      font-weight: 800;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .intro-card p {
+      margin: 0 0 8px 0;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--text-sub);
+    }
+
+    .intro-card p:last-child {
+      margin-bottom: 0;
+    }
+
+    .phase-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #0369a1;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #bae6fd;
+      padding: 3px 8px;
+      border-radius: 999px;
+      margin-top: 4px;
+    }
+
+    .section-heading {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-sub);
+      margin: 14px 0 8px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .route-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .route-card {
+      width: 100%;
+      appearance: none;
+      text-align: left;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      font-family: inherit;
+    }
+
+    .route-card:hover {
+      background: #ffffff;
+      border-color: var(--nexco-green);
+      box-shadow: var(--shadow-sm);
+      transform: translateY(-1px);
+    }
+
+    .route-card-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .route-code-badge {
+      min-width: 40px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      padding: 4px 6px;
+      border-radius: 5px;
+      flex-shrink: 0;
+      letter-spacing: 0.03em;
+    }
+
+    .route-card-text {
+      min-width: 0;
+    }
+
+    .route-card-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .route-card-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lv-badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      color: #0f172a;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .lv-badge--1 { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .lv-badge--2 { background: #ecfccb; color: #3f6212; border: 1px solid #bef264; }
+    .lv-badge--3 { background: #fef9c3; color: #854d0e; border: 1px solid #fde047; }
+    .lv-badge--4 { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+    .lv-badge--5 { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+    /* 路線選択時のNEXCO標識風ヘッダー */
+    .selected-header {
+      background: linear-gradient(135deg, var(--nexco-green) 0%, var(--nexco-green-dark) 100%);
+      color: #ffffff;
+      padding: 14px 16px;
+      border-bottom: 3px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+      flex-shrink: 0;
+    }
+
+    .selected-header--urban {
+      background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+    }
+
+    .selected-header--honshi {
+      background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+    }
+
+    .sh-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .sh-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .sh-code {
+      background: rgba(255, 255, 255, 0.18);
+      border: 2px solid #ffffff;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+    }
+
+    .sh-name {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .sh-close-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .sh-close-btn:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .sh-meta {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    /* サブタブバー */
+    .sub-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+      flex-shrink: 0;
+    }
+
+    .sub-tab {
+      flex: 1 1 50%;
+      appearance: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      background: transparent;
+      padding: 11px 8px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .sub-tab:hover {
+      color: var(--text-main);
+      background: #f1f5f9;
+    }
+
+    .sub-tab.is-active {
+      color: var(--nexco-green);
+      background: #ffffff;
+      border-bottom-color: var(--nexco-green);
+    }
+
+    /* ハイウェイ案内タブ（Phase 1 基本リスト） */
+    .navi-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+
+    .timeline {
+      position: relative;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .timeline::before {
+      content: "";
+      position: absolute;
+      left: 7px;
+      top: 12px;
+      bottom: 12px;
+      width: 4px;
+      border-radius: 999px;
+      background: var(--nexco-green);
+      opacity: 0.35;
+    }
+
+    .fac-item {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+      font-family: inherit;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .fac-item:hover {
+      background: #ffffff;
+      border-color: var(--nexco-green);
+    }
+
+    .fac-item::before {
+      content: "";
+      position: absolute;
+      left: -17px;
+      top: 14px;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 3px solid var(--nexco-green);
+    }
+
+    .fac-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .fac-type {
+      font-size: 10px;
+      font-weight: 800;
+      color: #ffffff;
+      padding: 2px 6px;
+      border-radius: 4px;
+      min-width: 34px;
+      text-align: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .fac-type--IC { background: #15803d; }
+    .fac-type--SIC { background: #16a34a; }
+    .fac-type--JCT { background: #1d4ed8; }
+    .fac-type--SA { background: #ea580c; }
+    .fac-type--PA { background: #d97706; }
+
+    .fac-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .fac-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+
+    .fac-kp {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sub);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    /* 運転難易度タブ（Phase 1 基本スコア表示） */
+    .diff-hero {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 13px;
+      margin-bottom: 14px;
+    }
+
+    .diff-hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .diff-stars {
+      font-size: 16px;
+      letter-spacing: 2px;
+      font-weight: 800;
+    }
+
+    .diff-summary {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--text-sub);
+    }
+
+    .score-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+
+    .score-row {
+      display: grid;
+      grid-template-columns: 118px 1fr 34px;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .score-label {
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    .score-track {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .score-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .score-val {
+      text-align: right;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-main);
+    }
+
+    .hazard-card {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-left: 4px solid #f97316;
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+
+    .hazard-section {
+      font-size: 11px;
+      font-weight: 800;
+      color: #c2410c;
+      margin-bottom: 2px;
+    }
+
+    .hazard-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-main);
+      margin-bottom: 4px;
+    }
+
+    .hazard-advice {
+      margin: 0;
+      font-size: 11px;
+      line-height: 1.5;
+      color: #431407;
+    }
+
+    /* =====================================================================
+     * 5. レスポンシブ（モバイル：上マップ + 下部ボトムシート）
+     * ===================================================================== */
+    @media (max-width: 900px) {
+      .brand-subtitle {
+        display: none;
+      }
+      :root {
+        --panel-width: 340px;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .app-header {
+        height: auto;
+        min-height: 52px;
+        flex-wrap: wrap;
+        padding: 8px 10px;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .brand-icon {
+        width: 28px;
+        height: 28px;
+        font-size: 11px;
+      }
+
+      .brand-title {
+        font-size: 15px;
+      }
+
+      .header-controls {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .segmented {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      .seg-btn {
+        flex: 1 1 50%;
+        font-size: 11px;
+        padding: 5px 6px;
+        text-align: center;
+      }
+
+      .header-btn {
+        font-size: 11px;
+        padding: 6px 9px;
+        flex-shrink: 0;
+      }
+
+      .workspace {
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+
+      .map-stage {
+        flex: 1 1 auto;
+        min-height: 44%;
+        width: 100%;
+      }
+
+      .map-basemap-bar {
+        left: 50px;
+        top: 10px;
+      }
+
+      .basemap-btn {
+        font-size: 10px;
+        padding: 4px 7px;
+      }
+
+      .map-selection-pill {
+        top: 50px;
+        left: 50px;
+        right: auto;
+        font-size: 11px;
+        padding: 5px 8px 5px 10px;
+        max-width: calc(100% - 60px);
+      }
+
+      .map-legend {
+        bottom: 10px;
+        left: 10px;
+        padding: 6px 8px;
+        min-width: 132px;
+        font-size: 10px;
+      }
+
+      .info-panel {
+        position: relative;
+        width: 100%;
+        max-width: 100%;
+        flex: 0 0 auto;
+        height: 46%;
+        border-left: none;
+        border-top: 1px solid var(--border-strong);
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.16);
+        transition: height 0.22s ease;
+        overflow: hidden;
+      }
+
+      .info-panel.is-collapsed {
+        height: 46px;
+      }
+
+      .info-panel.is-collapsed .panel-scroll,
+      .info-panel.is-collapsed .selected-header,
+      .info-panel.is-collapsed .sub-tabs {
+        display: none;
+      }
+
+      .sheet-handle {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        border-radius: 16px 16px 0 0;
+        padding: 7px 14px;
+      }
+
+      .sheet-handle-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .selected-header {
+        padding: 10px 12px;
+      }
+
+      .sh-name {
+        font-size: 15px;
+      }
+
+      .sh-meta {
+        margin-top: 6px;
+        font-size: 11px;
+        gap: 4px 10px;
+      }
+
+      .sub-tab {
+        padding: 9px 6px;
+        font-size: 12px;
+      }
+
+      .panel-scroll {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">HM</div>
+      <div>
+        <div class="brand-title-wrap">
+          <h1 class="brand-title">HighwayMap</h1>
+          <span class="version-badge" id="version-badge">v0.1</span>
+        </div>
+        <div class="brand-subtitle">全国高速道路・運転難易度インタラクティブマップ</div>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <div class="segmented" role="group" aria-label="路線カラー表示切替">
+        <button type="button" class="seg-btn is-active" id="btn-mode-normal" data-mode="normal">通常路線カラー</button>
+        <button type="button" class="seg-btn" id="btn-mode-difficulty" data-mode="difficulty">難易度ヒートマップ</button>
+      </div>
+      <button type="button" class="header-btn" id="btn-reset-view" title="日本全体表示に戻る">
+        <span>全体表示に戻る</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="map-stage" aria-label="日本高速道路マップ">
+      <div id="map"></div>
+
+      <div class="map-basemap-bar" role="group" aria-label="ベースマップ切替">
+        <button type="button" class="basemap-btn is-active" data-basemap="pale">淡色地図</button>
+        <button type="button" class="basemap-btn" data-basemap="dark">ダーク</button>
+        <button type="button" class="basemap-btn" data-basemap="std">標準地図</button>
+      </div>
+
+      <div class="map-selection-pill" id="map-selection-pill">
+        <span id="pill-route-label"></span>
+        <button type="button" class="pill-reset-btn" id="btn-pill-reset">選択解除</button>
+      </div>
+
+      <aside class="map-legend" id="map-legend" aria-label="凡例"></aside>
+    </section>
+
+    <aside class="info-panel" id="info-panel" aria-label="路線情報パネル">
+      <div class="sheet-handle" id="sheet-handle" role="button" tabindex="0" aria-label="パネル開閉">
+        <div class="sheet-grip"></div>
+        <div class="sheet-handle-row">
+          <span class="sheet-handle-title" id="sheet-handle-title">路線一覧・情報パネル</span>
+          <span class="sheet-handle-title" id="sheet-handle-toggle">▼ 折りたたむ</span>
+        </div>
+      </div>
+
+      <div id="panel-selected-header"></div>
+      <div id="panel-sub-tabs"></div>
+      <div class="panel-scroll" id="panel-body"></div>
+    </aside>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+       * 1. アプリ設定 / 定数 (APP_CONFIG)
+       * ===================================================================== */
+      const APP_CONFIG = {
+        appName: 'HighwayMap',
+        version: 'v0.1',
+        initialCenter: [36.25, 137.8],
+        initialZoom: 5.5,
+        minZoom: 4,
+        maxZoom: 16,
+        tileLayers: {
+          pale: {
+            label: '淡色地図',
+            url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png',
+            attribution: '地図出典: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院（淡色地図）</a>',
+            maxZoom: 18
+          },
+          dark: {
+            label: 'ダーク',
+            url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
+            maxZoom: 19,
+            subdomains: 'abcd'
+          },
+          std: {
+            label: '標準地図',
+            url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',
+            attribution: '地図出典: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院（標準地図）</a>',
+            maxZoom: 18
+          }
+        },
+        categories: {
+          nexco: { label: '高速自動車国道（NEXCO）', color: '#007a3d', headerClass: '' },
+          urban: { label: '都市高速道路', color: '#0284c7', headerClass: 'selected-header--urban' },
+          honshi: { label: '本四連絡橋・横断道路', color: '#0d9488', headerClass: 'selected-header--honshi' }
+        },
+        difficultyLevels: {
+          1: { label: 'やさしい', color: '#22c55e', badgeClass: 'lv-badge--1' },
+          2: { label: 'やや易しい', color: '#84cc16', badgeClass: 'lv-badge--2' },
+          3: { label: '標準', color: '#eab308', badgeClass: 'lv-badge--3' },
+          4: { label: 'やや難しい', color: '#f97316', badgeClass: 'lv-badge--4' },
+          5: { label: '高難度・要注意', color: '#ef4444', badgeClass: 'lv-badge--5' }
+        },
+        scoreAxes: [
+          { key: 'curve', label: '道路線形（カーブ）' },
+          { key: 'slope', label: '高低差・勾配' },
+          { key: 'weather', label: '自然環境・気象' },
+          { key: 'structure', label: '構造・合流難易度' },
+          { key: 'traffic', label: '交通環境' }
+        ]
+      };
+
+      /* =====================================================================
+       * 2. 路線データ (HIGHWAY_DATA) — Phase 1 初期検証用 12 代表路線
+       *    ※Phase 2 (v0.2) で全国約25〜30路線・全施設詳細へ拡張予定
+       * ===================================================================== */
+      const HIGHWAY_DATA = [
+        {
+          id: 'doou',
+          code: 'E5',
+          name: '道央自動車道',
+          region: 'hokkaido',
+          regionLabel: '北海道',
+          category: 'nexco',
+          color: '#007a3d',
+          endpoints: { start: '大沼公園IC', end: '士別剣淵IC' },
+          lengthKm: 446.6,
+          coordinates: [
+            [41.9765, 140.6695], [42.1041, 140.5732], [42.2662, 140.2896], [42.5021, 140.3712],
+            [42.5535, 140.7662], [42.4418, 140.9852], [42.3452, 141.0531], [42.5567, 141.3489],
+            [42.6512, 141.6134], [42.8285, 141.6623], [42.9896, 141.5582], [43.0581, 141.4487],
+            [43.1361, 141.5542], [43.2528, 141.8058], [43.3951, 141.8942], [43.5531, 141.9154],
+            [43.7665, 142.3095], [43.8224, 142.4265], [44.0882, 142.3932]
+          ],
+          difficulty: {
+            overall: 1,
+            summary: '見通しの良い長大な直線区間が多く、夏期は非常に走りやすい高規格路線。冬期は積雪・吹雪・路面凍結に十分注意。',
+            scores: { curve: 1, slope: 2, weather: 4, structure: 1, traffic: 1 },
+            hazards: [
+              {
+                section: '岩見沢〜深川（冬季）',
+                type: 'weather',
+                title: '地吹雪・ホワイトアウト注意',
+                advice: '平坦で風が遮られにくく、冬季は急激に視界が悪化します。ライト点灯と減速・車間距離確保が必須です。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'doou-onuma', name: '大沼公園', type: 'IC', kp: 0.0, lat: 41.9765, lng: 140.6695, connectsTo: [], note: '南端の終点IC' },
+            { id: 'doou-tomakomai', name: '苫小牧東', type: 'JCT', kp: 205.0, lat: 42.6812, lng: 141.7032, connectsTo: [], note: '日高自動車道接続' },
+            { id: 'doou-sapporo', name: '札幌', type: 'JCT', kp: 248.2, lat: 43.0581, lng: 141.4487, connectsTo: [], note: '札樽自動車道接続' },
+            { id: 'doou-sunagawa', name: '砂川', type: 'SA', kp: 325.4, lat: 43.4792, lng: 141.9082, facilities: { gas: '24h', food: true, shop: true, ev: true, toilet: true }, note: '北海道を代表するSA' },
+            { id: 'doou-shibetsu', name: '士別剣淵', type: 'IC', kp: 446.6, lat: 44.0882, lng: 142.3932, connectsTo: [], note: '北端の終点IC' }
+          ]
+        },
+        {
+          id: 'tohoku',
+          code: 'E4',
+          name: '東北自動車道',
+          region: 'tohoku',
+          regionLabel: '東北',
+          category: 'nexco',
+          color: '#007a3d',
+          endpoints: { start: '川口JCT', end: '青森IC' },
+          lengthKm: 679.5,
+          coordinates: [
+            [35.8476, 139.7366], [36.0715, 139.6712], [36.3192, 139.6481], [36.5572, 139.8405],
+            [36.8622, 139.9632], [37.1292, 140.1945], [37.4162, 140.3515], [37.7602, 140.4225],
+            [38.0125, 140.6312], [38.2882, 140.8225], [38.5845, 140.9852], [38.9265, 141.1062],
+            [39.3225, 141.1215], [39.7012, 141.1165], [39.9922, 141.1262], [40.2562, 140.8852],
+            [40.4825, 140.6582], [40.6512, 140.6182], [40.8035, 140.6925]
+          ],
+          difficulty: {
+            overall: 3,
+            summary: '日本最長の高速自動車国道。関東〜東北の平野部は走りやすいが、福島・岩手・青森の峠越えや冬季豪雪が難所。',
+            scores: { curve: 2, slope: 3, weather: 4, structure: 2, traffic: 3 },
+            hazards: [
+              {
+                section: '白石〜村田 / 盛岡〜安代',
+                type: 'weather_slope',
+                title: '長距離勾配と冬季凍結',
+                advice: '標高変化が大きく、夜間・早朝は路面凍結が発生しやすい区間です。燃料残量にも余裕を。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'tohoku-kawaguchi', name: '川口', type: 'JCT', kp: 0.0, lat: 35.8476, lng: 139.7366, connectsTo: [], note: '首都高川口線・外環道接続' },
+            { id: 'tohoku-hasuda', name: '蓮田', type: 'SA', kp: 20.5, lat: 35.9985, lng: 139.6542, facilities: { gas: '24h', food: true, shop: true, ev: true, toilet: true }, note: '上り線は大型商業施設規模' },
+            { id: 'tohoku-sendai', name: '仙台宮城', type: 'IC', kp: 326.5, lat: 38.2682, lng: 140.8185, connectsTo: [], note: '仙台市街方面アクセス' },
+            { id: 'tohoku-morioka', name: '盛岡', type: 'IC', kp: 505.8, lat: 39.7012, lng: 141.1165, connectsTo: [], note: '盛岡市街・小岩井方面' },
+            { id: 'tohoku-aomori', name: '青森', type: 'IC', kp: 679.5, lat: 40.8035, lng: 140.6925, connectsTo: [], note: '終点IC' }
+          ]
+        },
+        {
+          id: 'higashikanto',
+          code: 'E51',
+          name: '東関東自動車道',
+          region: 'kanto',
+          regionLabel: '関東',
+          category: 'nexco',
+          color: '#007a3d',
+          endpoints: { start: '高谷JCT', end: '潮来IC' },
+          lengthKm: 74.5,
+          coordinates: [
+            [35.6915, 139.9278], [35.6762, 139.9852], [35.6501, 140.0448], [35.6352, 140.0952],
+            [35.6612, 140.1465], [35.7242, 140.2285], [35.7688, 140.3052], [35.7921, 140.3822],
+            [35.8452, 140.4782], [35.9102, 140.5355], [35.9625, 140.5562]
+          ],
+          difficulty: {
+            overall: 1,
+            summary: '平坦かつ直線が多く、片側3車線区間も広い初心者でも運転しやすい路線。空港利用のバスや貨物車に注意。',
+            scores: { curve: 1, slope: 1, weather: 2, structure: 1, traffic: 2 },
+            hazards: [
+              {
+                section: '湾岸千葉〜宮野木JCT',
+                type: 'traffic',
+                title: '分岐・合流時の車線選択',
+                advice: '京葉道路との分岐が近く交通量も多いため、早めの車線変更を意識してください。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'hikan-koya', name: '高谷', type: 'JCT', kp: 0.0, lat: 35.6915, lng: 139.9278, connectsTo: [], note: '外環道・首都高湾岸線接続' },
+            { id: 'hikan-miyanogi', name: '宮野木', type: 'JCT', kp: 14.8, lat: 35.6531, lng: 140.0912, connectsTo: [], note: '京葉道路接続' },
+            { id: 'hikan-narita', name: '成田', type: 'JCT', kp: 45.2, lat: 35.7825, lng: 140.3622, connectsTo: [], note: '成田国際空港方面分岐' },
+            { id: 'hikan-itako', name: '潮来', type: 'IC', kp: 74.5, lat: 35.9625, lng: 140.5562, connectsTo: [], note: '鹿島・霞ヶ浦方面' }
+          ]
+        },
+        {
+          id: 'shuto-c1',
+          code: 'C1',
+          name: '首都高速都心環状線',
+          region: 'kanto',
+          regionLabel: '関東・都市高速',
+          category: 'urban',
+          color: '#0284c7',
+          endpoints: { start: '竹橋JCT', end: '都心環状（一周）' },
+          lengthKm: 14.8,
+          coordinates: [
+            [35.6902, 139.7568], [35.6895, 139.7712], [35.6824, 139.7798], [35.6728, 139.7768],
+            [35.6648, 139.7662], [35.6572, 139.7532], [35.6552, 139.7382], [35.6652, 139.7295],
+            [35.6745, 139.7325], [35.6838, 139.7382], [35.6908, 139.7478], [35.6902, 139.7568]
+          ],
+          difficulty: {
+            overall: 5,
+            summary: '日本屈指の高難度都市高速。急カーブ・短距離合流・右側分岐/合流・過密交通が連続するため高度な状況判断が必要。',
+            scores: { curve: 5, slope: 3, weather: 2, structure: 5, traffic: 5 },
+            hazards: [
+              {
+                section: '浜崎橋JCT・竹橋JCT・谷町JCT',
+                type: 'structure',
+                title: '短い織り込み区間と左右分岐',
+                advice: '事前に進行車線を確認し、急な車線変更を避けて十分な車間距離を保ってください。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'c1-takebashi', name: '竹橋', type: 'JCT', kp: 0.0, lat: 35.6902, lng: 139.7568, connectsTo: [], note: '5号池袋線接続' },
+            { id: 'c1-edobashi', name: '江戸橋', type: 'JCT', kp: 2.3, lat: 35.6824, lng: 139.7798, connectsTo: [], note: '1号上野線・6号向島線接続' },
+            { id: 'c1-hamazaki', name: '浜崎橋', type: 'JCT', kp: 6.4, lat: 35.6572, lng: 139.7532, connectsTo: [], note: '1号羽田線接続・渋滞名所' },
+            { id: 'c1-tanimachi', name: '谷町', type: 'JCT', kp: 9.8, lat: 35.6652, lng: 139.7295, connectsTo: [], note: '3号渋谷線接続' },
+            { id: 'c1-miyakezaka', name: '三宅坂', type: 'JCT', kp: 12.1, lat: 35.6788, lng: 139.7405, connectsTo: [], note: '4号新宿線接続' }
+          ]
+        },
+        {
+          id: 'aqualine',
+          code: 'CA',
+          name: '東京湾アクアライン',
+          region: 'kanto',
+          regionLabel: '関東',
+          category: 'honshi',
+          color: '#0d9488',
+          endpoints: { start: '浮島JCT', end: '木更津金田IC' },
+          lengthKm: 15.1,
+          coordinates: [
+            [35.5182, 139.7825], [35.5025, 139.8122], [35.4852, 139.8415],
+            [35.4648, 139.8752], [35.4485, 139.8982], [35.4302, 139.9225], [35.4112, 139.9462]
+          ],
+          difficulty: {
+            overall: 4,
+            summary: '海底トンネルと海上橋が織りなす特殊構造路線。海上橋区間は強風が頻発し、トンネル内はサグ部による渋滞が起きやすい。',
+            scores: { curve: 2, slope: 3, weather: 5, structure: 4, traffic: 4 },
+            hazards: [
+              {
+                section: '海ほたるPA〜木更津金田IC（アクアブリッジ）',
+                type: 'weather',
+                title: '海上強風・横風注意',
+                advice: '遮蔽物のない海上橋のため横風の影響を強く受けます。特に背の高い車・二輪車は速度を落として走行。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'aq-ukishima', name: '浮島', type: 'JCT', kp: 0.0, lat: 35.5182, lng: 139.7825, connectsTo: [], note: '首都高湾岸線・川崎線接続' },
+            { id: 'aq-umihotaru', name: '海ほたる', type: 'PA', kp: 9.6, lat: 35.4648, lng: 139.8752, facilities: { gas: 'none', food: true, shop: true, ev: true, toilet: true }, note: '東京湾上の人工島PA（360度パノラマ）' },
+            { id: 'aq-kaneda', name: '木更津金田', type: 'IC', kp: 15.1, lat: 35.4112, lng: 139.9462, connectsTo: [], note: 'アクアライン連絡道へ直結' }
+          ]
+        },
+        {
+          id: 'tomei',
+          code: 'E1',
+          name: '東名高速道路',
+          region: 'kanto-chubu',
+          regionLabel: '関東・中部',
+          category: 'nexco',
+          color: '#007a3d',
+          endpoints: { start: '東京IC', end: '小牧IC' },
+          lengthKm: 346.7,
+          coordinates: [
+            [35.6295, 139.6227], [35.5867, 139.5661], [35.5162, 139.4765], [35.4296, 139.3831],
+            [35.3622, 139.2452], [35.3315, 139.1242], [35.2989, 138.9324], [35.1582, 138.8022],
+            [35.1462, 138.6412], [35.0392, 138.4812], [34.9722, 138.3522], [34.8622, 138.2342],
+            [34.7722, 138.0152], [34.7482, 137.7422], [34.8122, 137.4522], [34.9562, 137.1622],
+            [35.1422, 137.0222], [35.2522, 136.9352], [35.2962, 136.9062]
+          ],
+          difficulty: {
+            overall: 3,
+            summary: '交通量が多く、都市部〜山間部まで環境変化が大きい日本の大動脈。大井松田〜御殿場間の急カーブ・勾配と大和トンネル周辺の渋滞が代表的。',
+            scores: { curve: 3, slope: 3, weather: 2, structure: 3, traffic: 5 },
+            hazards: [
+              {
+                section: '大和トンネル付近（横浜町田〜海老名）',
+                type: 'congestion',
+                title: '慢性渋滞（サグ部）',
+                advice: '緩やかな上り坂での無意識な速度低下が原因。車間距離を保ち速度維持を意識してください。'
+              },
+              {
+                section: '大井松田〜御殿場',
+                type: 'curve_slope',
+                title: '急カーブ・急勾配連続（右ルート／左ルート）',
+                advice: '大型車が多く標高差も大きいため、分岐確認と下り坂でのエンジンブレーキ活用が重要です。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'tomei-tokyo', name: '東京', type: 'IC', kp: 0.0, lat: 35.6295, lng: 139.6227, connectsTo: [], note: '首都高3号渋谷線に接続' },
+            { id: 'tomei-ebina', name: '海老名', type: 'SA', kp: 31.3, lat: 35.4296, lng: 139.3831, facilities: { gas: '24h', food: true, shop: true, ev: true, toilet: true }, note: '国内最大級のSA。混雑注意。' },
+            { id: 'tomei-gotemba', name: '御殿場', type: 'JCT', kp: 86.0, lat: 35.2989, lng: 138.9324, connectsTo: [{ highwayId: 'shin-tomei', label: 'E1A 新東名' }], note: '新東名高速道路へ連絡' },
+            { id: 'tomei-hamamatsu', name: '浜松', type: 'IC', kp: 231.0, lat: 34.7482, lng: 137.7422, connectsTo: [], note: '浜松市街方面' },
+            { id: 'tomei-komaki', name: '小牧', type: 'IC', kp: 346.7, lat: 35.2962, lng: 136.9062, connectsTo: [{ highwayId: 'meishin', label: 'E1 名神' }], note: '名神高速道路に接続' }
+          ]
+        },
+        {
+          id: 'shin-tomei',
+          code: 'E1A',
+          name: '新東名高速道路',
+          region: 'chubu',
+          regionLabel: '中部',
+          category: 'nexco',
+          color: '#007a3d',
+          endpoints: { start: '海老名南JCT', end: '豊田東JCT' },
+          lengthKm: 253.2,
+          coordinates: [
+            [35.4052, 139.3735], [35.3822, 139.2052], [35.3422, 139.0482], [35.2989, 138.9324],
+            [35.1922, 138.7982], [35.1882, 138.6182], [35.0682, 138.4582], [35.0322, 138.2822],
+            [34.9222, 138.0752], [34.8682, 137.8482], [34.8562, 137.6522], [34.8882, 137.4122],
+            [34.9782, 137.1852], [35.0482, 137.1322]
+          ],
+          difficulty: {
+            overall: 2,
+            summary: '最新の高規格設計でカーブ・勾配が非常に緩やか。最高速度120km/h区間もあるため、周囲との速度差と長距離運転の単調さに注意。',
+            scores: { curve: 1, slope: 2, weather: 2, structure: 1, traffic: 3 },
+            hazards: [
+              {
+                section: '御殿場JCT〜浜松いなさJCT',
+                type: 'speed',
+                title: '120km/h区間での速度差・強風',
+                advice: '大型車と乗用車の速度差が出やすく、高架橋区間では突風に注意して走行してください。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'shintomei-ebinaminami', name: '海老名南', type: 'JCT', kp: 0.0, lat: 35.4052, lng: 139.3735, connectsTo: [], note: '圏央道接続' },
+            { id: 'shintomei-gotemba', name: '御殿場', type: 'JCT', kp: 54.0, lat: 35.2989, lng: 138.9324, connectsTo: [{ highwayId: 'tomei', label: 'E1 東名' }], note: '東名高速道路へ連絡' },
+            { id: 'shintomei-shizuoka', name: '静岡', type: 'SA', kp: 118.2, lat: 35.0322, lng: 138.2822, facilities: { gas: '24h', food: true, shop: true, ev: true, toilet: true }, note: 'ネオパーサ静岡' },
+            { id: 'shintomei-hamamatsu', name: '浜松', type: 'SA', kp: 175.4, lat: 34.8682, lng: 137.8482, facilities: { gas: '24h', food: true, shop: true, ev: true, toilet: true }, note: '音楽の街モチーフのSA' },
+            { id: 'shintomei-toyota', name: '豊田東', type: 'JCT', kp: 253.2, lat: 35.0482, lng: 137.1322, connectsTo: [], note: '伊勢湾岸自動車道接続' }
+          ]
+        },
+        {
+          id: 'chuo',
+          code: 'E20',
+          name: '中央自動車道',
+          region: 'kanto-chubu',
+          regionLabel: '関東・中部',
+          category: 'nexco',
+          color: '#007a3d',
+          endpoints: { start: '高井戸IC', end: '小牧JCT' },
+          lengthKm: 344.9,
+          coordinates: [
+            [35.6762, 139.6152], [35.6622, 139.4852], [35.6652, 139.3222], [35.6222, 139.1382],
+            [35.6122, 138.9422], [35.6352, 138.7322], [35.6382, 138.5622], [35.7222, 138.4352],
+            [35.8622, 138.3182], [36.0282, 138.1222], [36.0682, 137.9822], [35.9352, 137.9522],
+            [35.7122, 137.9122], [35.5122, 137.8122], [35.4852, 137.6522], [35.4752, 137.4622],
+            [35.3922, 137.2422], [35.3322, 137.0422], [35.3082, 136.9352]
+          ],
+          difficulty: {
+            overall: 4,
+            summary: '日本有数の山岳ハイウェイ。急カーブ・急勾配・長大トンネル（笹子・恵那山）・標高差による天候急変が重なる難路線。',
+            scores: { curve: 4, slope: 5, weather: 4, structure: 3, traffic: 4 },
+            hazards: [
+              {
+                section: '小仏トンネル・笹子トンネル周辺',
+                type: 'congestion_slope',
+                title: 'サグ部渋滞と長い下り坂',
+                advice: '急な上り下りが続きます。速度低下防止と下りでの確実なエンジンブレーキが不可欠です。'
+              },
+              {
+                section: '恵那山トンネル（園原〜中津川）',
+                type: 'curve_slope',
+                title: '長大トンネル＆急勾配',
+                advice: '約8.5kmの長大トンネル前後は勾配が急で、冬期は積雪・凍結規制も多発します。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'chuo-takaido', name: '高井戸', type: 'IC', kp: 0.0, lat: 35.6762, lng: 139.6152, connectsTo: [], note: '首都高4号新宿線接続' },
+            { id: 'chuo-dango', name: '談合坂', type: 'SA', kp: 56.1, lat: 35.6162, lng: 138.9852, facilities: { gas: '24h', food: true, shop: true, ev: true, toilet: true }, note: '中央道最大のSA' },
+            { id: 'chuo-kofu', name: '甲府昭和', type: 'IC', kp: 95.8, lat: 35.6382, lng: 138.5622, connectsTo: [], note: '甲府盆地アクセス' },
+            { id: 'chuo-suwa', name: '諏訪湖', type: 'SA', kp: 158.0, lat: 36.0282, lng: 138.1222, facilities: { gas: '24h', food: true, shop: true, ev: true, toilet: true }, note: '諏訪湖を一望できるSA' },
+            { id: 'chuo-komaki-jct', name: '小牧', type: 'JCT', kp: 344.9, lat: 35.3082, lng: 136.9352, connectsTo: [{ highwayId: 'tomei', label: 'E1 東名' }, { highwayId: 'meishin', label: 'E1 名神' }], note: '東名・名神方面へ接続' }
+          ]
+        },
+        {
+          id: 'meishin',
+          code: 'E1',
+          name: '名神高速道路',
+          region: 'chubu-kansai',
+          regionLabel: '中部・関西',
+          category: 'nexco',
+          color: '#007a3d',
+          endpoints: { start: '小牧IC', end: '西宮IC' },
+          lengthKm: 193.9,
+          coordinates: [
+            [35.2962, 136.9062], [35.3182, 136.7422], [35.3362, 136.5382], [35.3622, 136.3622],
+            [35.2582, 136.2422], [35.1282, 136.1222], [35.0282, 135.9822], [34.9962, 135.8622],
+            [34.9562, 135.7522], [34.8922, 135.6382], [34.8122, 135.5122], [34.7622, 135.4222],
+            [34.7282, 135.3522]
+          ],
+          difficulty: {
+            overall: 3,
+            summary: '日本初の高速道路として開通した歴史ある路線。都市近郊の交通量の多さに加え、関ヶ原付近は冬の豪雪・天王山周辺は急カーブに注意。',
+            scores: { curve: 3, slope: 3, weather: 3, structure: 3, traffic: 4 },
+            hazards: [
+              {
+                section: '関ヶ原〜彦根',
+                type: 'weather',
+                title: '冬季の急激な積雪',
+                advice: '伊吹山からの吹き下ろしで短時間に大雪となりやすく、冬期は最新気象確認が必須です。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'meishin-komaki', name: '小牧', type: 'IC', kp: 0.0, lat: 35.2962, lng: 136.9062, connectsTo: [{ highwayId: 'tomei', label: 'E1 東名' }], note: '東名高速道路に接続' },
+            { id: 'meishin-sekigahara', name: '関ヶ原', type: 'IC', kp: 45.2, lat: 35.3622, lng: 136.4622, connectsTo: [], note: '冬季降雪注意区間' },
+            { id: 'meishin-otsu', name: '大津', type: 'SA', kp: 112.5, lat: 34.9962, lng: 135.8622, facilities: { gas: '24h', food: true, shop: true, ev: true, toilet: true }, note: '琵琶湖を望む日本初のSA' },
+            { id: 'meishin-suita', name: '吹田', type: 'JCT', kp: 171.8, lat: 34.8122, lng: 135.5122, connectsTo: [], note: '中国道・近畿道接続' },
+            { id: 'meishin-nishinomiya', name: '西宮', type: 'IC', kp: 193.9, lat: 34.7282, lng: 135.3522, connectsTo: [], note: '阪神高速3号神戸線接続' }
+          ]
+        },
+        {
+          id: 'sanyo',
+          code: 'E2',
+          name: '山陽自動車道',
+          region: 'chugoku',
+          regionLabel: '中国',
+          category: 'nexco',
+          color: '#007a3d',
+          endpoints: { start: '神戸JCT', end: '山口JCT' },
+          lengthKm: 418.7,
+          coordinates: [
+            [34.8682, 135.1622], [34.8222, 134.9522], [34.8322, 134.6822], [34.8122, 134.4222],
+            [34.7422, 134.1522], [34.7222, 133.9222], [34.6622, 133.7822], [34.5622, 133.5222],
+            [34.4722, 133.2822], [34.4322, 133.0222], [34.4122, 132.7422], [34.4222, 132.4522],
+            [34.3422, 132.2422], [34.1822, 132.0222], [34.1022, 131.7822], [34.1222, 131.5022]
+          ],
+          difficulty: {
+            overall: 2,
+            summary: '瀬戸内海側を貫く高規格な大幹線。線形・勾配ともに走りやすいが、トンネルの多さと大型トラック交通量に注意。',
+            scores: { curve: 2, slope: 2, weather: 2, structure: 2, traffic: 3 },
+            hazards: [
+              {
+                section: '岡山〜広島（トンネル連続区間）',
+                type: 'structure',
+                title: 'トンネル連続による明暗差・追突注意',
+                advice: '短いトンネルが連続するため、ライト自動点灯確認と十分な車間距離を維持してください。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'sanyo-kobe', name: '神戸', type: 'JCT', kp: 0.0, lat: 34.8682, lng: 135.1622, connectsTo: [], note: '中国道・新名神接続' },
+            { id: 'sanyo-kurashiki', name: '倉敷', type: 'JCT', kp: 148.5, lat: 34.6422, lng: 133.7922, connectsTo: [{ highwayId: 'seto-chuo', label: 'E30 瀬戸中央' }], note: '瀬戸中央自動車道へ連絡' },
+            { id: 'sanyo-hiroshima', name: '広島', type: 'IC', kp: 298.2, lat: 34.4222, lng: 132.4522, connectsTo: [], note: '広島市街アクセス' },
+            { id: 'sanyo-yamaguchi', name: '山口', type: 'JCT', kp: 418.7, lat: 34.1222, lng: 131.5022, connectsTo: [], note: '中国自動車道へ合流' }
+          ]
+        },
+        {
+          id: 'seto-chuo',
+          code: 'E30',
+          name: '瀬戸中央自動車道',
+          region: 'chugoku-shikoku',
+          regionLabel: '中国・四国・本四',
+          category: 'honshi',
+          color: '#0d9488',
+          endpoints: { start: '早島IC', end: '坂出IC' },
+          lengthKm: 37.3,
+          coordinates: [
+            [34.6222, 133.8222], [34.5682, 133.8162], [34.5022, 133.8062],
+            [34.4322, 133.8122], [34.3652, 133.8222], [34.3022, 133.8382]
+          ],
+          difficulty: {
+            overall: 4,
+            summary: '本州と四国を瀬戸大橋で結ぶ絶景海上路線。高い橋梁上の強風・横風と、景色への脇見運転に特に注意が必要。',
+            scores: { curve: 2, slope: 2, weather: 5, structure: 3, traffic: 2 },
+            hazards: [
+              {
+                section: '児島〜坂出（瀬戸大橋区間）',
+                type: 'weather',
+                title: '強風・横風による車線振られ注意',
+                advice: '悪天候時は速度規制や通行止めが発生します。ハンドルをしっかり握り、脇見運転を避けてください。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'seto-hayashima', name: '早島', type: 'IC', kp: 0.0, lat: 34.6222, lng: 133.8222, connectsTo: [{ highwayId: 'sanyo', label: 'E2 山陽' }], note: '山陽道・倉敷JCT方面接続' },
+            { id: 'seto-kojima', name: '児島', type: 'IC', kp: 20.1, lat: 34.4782, lng: 133.8082, connectsTo: [], note: '本州側最後のIC' },
+            { id: 'seto-yoshima', name: '与島', type: 'PA', kp: 28.4, lat: 34.3882, lng: 133.8182, facilities: { gas: 'none', food: true, shop: true, ev: true, toilet: true }, note: '瀬戸大橋中間の絶景PA' },
+            { id: 'seto-sakaide', name: '坂出', type: 'IC', kp: 37.3, lat: 34.3022, lng: 133.8382, connectsTo: [], note: '高松自動車道方面接続' }
+          ]
+        },
+        {
+          id: 'kyushu',
+          code: 'E3',
+          name: '九州自動車道',
+          region: 'kyushu',
+          regionLabel: '九州',
+          category: 'nexco',
+          color: '#007a3d',
+          endpoints: { start: '門司IC', end: '鹿児島IC' },
+          lengthKm: 346.3,
+          coordinates: [
+            [33.9162, 130.9852], [33.8322, 130.8322], [33.7222, 130.6222], [33.5882, 130.4822],
+            [33.4222, 130.5222], [33.2822, 130.5322], [33.0822, 130.5622], [32.8322, 130.7822],
+            [32.6222, 130.7622], [32.4222, 130.7522], [32.2222, 130.7622], [32.0422, 130.7422],
+            [31.8622, 130.6522], [31.7222, 130.5822], [31.5922, 130.5222]
+          ],
+          difficulty: {
+            overall: 3,
+            summary: '九州を縦貫する大動脈。福岡・熊本周辺の平坦部は走りやすいが、八代〜えびの間の山岳トンネル・急カーブ区間が最大の難所。',
+            scores: { curve: 3, slope: 4, weather: 3, structure: 3, traffic: 3 },
+            hazards: [
+              {
+                section: '八代JCT〜人吉〜えびの',
+                type: 'curve_slope',
+                title: '長大トンネル（肥後・加久藤）と連続急カーブ',
+                advice: '急勾配とカーブが連続し、天候により霧・冬季凍結も発生。十分な速度抑制が必要です。'
+              }
+            ]
+          },
+          facilities: [
+            { id: 'kyushu-moji', name: '門司', type: 'IC', kp: 0.0, lat: 33.9162, lng: 130.9852, connectsTo: [], note: '関門橋・中国道方面接続' },
+            { id: 'kyushu-fukuoka', name: '福岡', type: 'IC', kp: 68.5, lat: 33.6222, lng: 130.4822, connectsTo: [], note: '福岡都市高速接続' },
+            { id: 'kyushu-kumamoto', name: '熊本', type: 'IC', kp: 158.2, lat: 32.8322, lng: 130.7822, connectsTo: [], note: '熊本市街・阿蘇方面' },
+            { id: 'kyushu-ebino', name: 'えびの', type: 'JCT', kp: 268.4, lat: 32.0422, lng: 130.7422, connectsTo: [], note: '宮崎自動車道分岐' },
+            { id: 'kyushu-kagoshima', name: '鹿児島', type: 'IC', kp: 346.3, lat: 31.5922, lng: 130.5222, connectsTo: [], note: '南端終点IC' }
+          ]
+        }
+      ];
+
+      /* =====================================================================
+       * 3. ユーティリティ
+       * ===================================================================== */
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function getCategoryInfo(category) {
+        return APP_CONFIG.categories[category] || APP_CONFIG.categories.nexco;
+      }
+
+      function getDifficultyInfo(level) {
+        return APP_CONFIG.difficultyLevels[level] || APP_CONFIG.difficultyLevels[3];
+      }
+
+      function getRouteColor(hw, colorMode) {
+        if (colorMode === 'difficulty') {
+          return getDifficultyInfo(hw.difficulty.overall).color;
+        }
+        return hw.color || getCategoryInfo(hw.category).color;
+      }
+
+      /* =====================================================================
+       * 4. 地図制御モジュール (MapController)
+       *    3層ポリライン（透明ヒット／縁取り・発光／メイン路線）
+       * ===================================================================== */
+      const MapController = {
+        map: null,
+        baseLayer: null,
+        routeEntries: new Map(), // id -> { hw, hit, casing, main, group }
+        markerLayer: null,
+        resizeObserver: null,
+        callbacks: {},
+
+        init(containerId, callbacks) {
+          this.callbacks = callbacks || {};
+
+          this.map = L.map(containerId, {
+            center: APP_CONFIG.initialCenter,
+            zoom: APP_CONFIG.initialZoom,
+            minZoom: APP_CONFIG.minZoom,
+            maxZoom: APP_CONFIG.maxZoom,
+            zoomSnap: 0.5,
+            preferCanvas: false
+          });
+
+          this.markerLayer = L.layerGroup().addTo(this.map);
+
+          // 空白クリックで路線選択解除
+          this.map.on('click', () => {
+            if (typeof this.callbacks.onMapBlankClick === 'function') {
+              this.callbacks.onMapBlankClick();
+            }
+          });
+
+          // コンテナリサイズ時に地図サイズを自動追従
+          const el = document.getElementById(containerId);
+          if (window.ResizeObserver && el) {
+            this.resizeObserver = new ResizeObserver(() => {
+              this.map.invalidateSize({ animate: false });
+            });
+            this.resizeObserver.observe(el);
+          }
+
+          this.setBaseMap('pale');
+          this.buildRouteLayers();
+        },
+
+        setBaseMap(key) {
+          const def = APP_CONFIG.tileLayers[key] || APP_CONFIG.tileLayers.pale;
+          if (this.baseLayer) {
+            this.map.removeLayer(this.baseLayer);
+          }
+          const options = {
+            attribution: def.attribution,
+            maxZoom: def.maxZoom
+          };
+          if (def.subdomains) {
+            options.subdomains = def.subdomains;
+          }
+          this.baseLayer = L.tileLayer(def.url, options).addTo(this.map);
+          this.baseLayer.bringToBack();
+        },
+
+        buildTooltipHtml(hw) {
+          const lv = getDifficultyInfo(hw.difficulty.overall);
+          const cat = getCategoryInfo(hw.category);
+          return `
+            <div class="tt-top">
+              <span class="tt-code" style="background:${escapeHtml(cat.color)};">${escapeHtml(hw.code)}</span>
+              <span class="tt-name">${escapeHtml(hw.name)}</span>
+            </div>
+            <div class="tt-meta">
+              <span class="tt-lv" style="background:${escapeHtml(lv.color)};">Lv.${hw.difficulty.overall} ${escapeHtml(lv.label)}</span>
+              <span>${escapeHtml(hw.endpoints.start)} 〜 ${escapeHtml(hw.endpoints.end)}</span>
+              <span>${hw.lengthKm.toFixed(1)} km</span>
+            </div>
+          `;
+        },
+
+        buildRouteLayers() {
+          HIGHWAY_DATA.forEach((hw) => {
+            const casing = L.polyline(hw.coordinates, {
+              color: '#ffffff',
+              weight: 7,
+              opacity: 0.85,
+              lineCap: 'round',
+              lineJoin: 'round',
+              interactive: false
+            }).addTo(this.map);
+
+            const main = L.polyline(hw.coordinates, {
+              color: getRouteColor(hw, 'normal'),
+              weight: 4.5,
+              opacity: 0.95,
+              lineCap: 'round',
+              lineJoin: 'round',
+              interactive: false
+            }).addTo(this.map);
+
+            // 透明ヒットレイヤー（クリック・ホバーのしやすさを確保）
+            const hit = L.polyline(hw.coordinates, {
+              color: '#000000',
+              weight: 18,
+              opacity: 0,
+              lineCap: 'round',
+              lineJoin: 'round',
+              interactive: true
+            }).addTo(this.map);
+
+            hit.bindTooltip(this.buildTooltipHtml(hw), {
+              sticky: true,
+              direction: 'top',
+              offset: [0, -10],
+              className: 'hw-tooltip'
+            });
+
+            hit.on('click', (e) => {
+              // マップ本体の click イベント（選択解除）への伝播を必ず遮断
+              L.DomEvent.stopPropagation(e);
+              if (typeof this.callbacks.onRouteClick === 'function') {
+                this.callbacks.onRouteClick(hw.id);
+              }
+            });
+
+            hit.on('mouseover', () => {
+              if (typeof this.callbacks.onRouteHover === 'function') {
+                this.callbacks.onRouteHover(hw.id, true);
+              }
+            });
+
+            hit.on('mouseout', () => {
+              if (typeof this.callbacks.onRouteHover === 'function') {
+                this.callbacks.onRouteHover(hw.id, false);
+              }
+            });
+
+            this.routeEntries.set(hw.id, { hw, casing, main, hit });
+          });
+        },
+
+        applyStyles({ colorMode, selectedId, hoveredId }) {
+          const hasSelection = Boolean(selectedId);
+
+          this.routeEntries.forEach(({ hw, casing, main, hit }, id) => {
+            const baseColor = getRouteColor(hw, colorMode);
+            const isSelected = id === selectedId;
+            const isHovered = id === hoveredId;
+
+            if (hasSelection) {
+              if (isSelected) {
+                casing.setStyle({ color: baseColor, weight: 15, opacity: 0.28 });
+                main.setStyle({ color: baseColor, weight: 7, opacity: 1 });
+              } else if (isHovered) {
+                casing.setStyle({ color: '#ffffff', weight: 7, opacity: 0.65 });
+                main.setStyle({ color: baseColor, weight: 4.5, opacity: 0.65 });
+              } else {
+                casing.setStyle({ color: '#ffffff', weight: 4, opacity: 0.14 });
+                main.setStyle({ color: baseColor, weight: 3, opacity: 0.16 });
+              }
+            } else if (isHovered) {
+              casing.setStyle({ color: baseColor, weight: 13, opacity: 0.25 });
+              main.setStyle({ color: baseColor, weight: 6.5, opacity: 1 });
+            } else {
+              casing.setStyle({ color: '#ffffff', weight: 7, opacity: 0.88 });
+              main.setStyle({ color: baseColor, weight: 4.5, opacity: 0.94 });
+            }
+
+            if (isSelected || isHovered) {
+              casing.bringToFront();
+              main.bringToFront();
+              hit.bringToFront();
+            }
+          });
+        },
+
+        renderFacilityMarkers(hw) {
+          this.markerLayer.clearLayers();
+          if (!hw || !Array.isArray(hw.facilities)) return;
+
+          hw.facilities.forEach((fac) => {
+            const width = fac.type.length >= 3 ? 30 : 26;
+            const icon = L.divIcon({
+              className: '',
+              html: `<div class="hw-pin hw-pin--${escapeHtml(fac.type)}" style="width:${width}px;height:20px;">${escapeHtml(fac.type)}</div>`,
+              iconSize: [width, 20],
+              iconAnchor: [width / 2, 10],
+              popupAnchor: [0, -12]
+            });
+
+            const popupHtml = `
+              <div style="font-family:var(--font-sans);min-width:150px;">
+                <div style="font-weight:800;font-size:13px;margin-bottom:3px;">
+                  [${escapeHtml(fac.type)}] ${escapeHtml(fac.name)}
+                </div>
+                <div style="font-size:11px;color:#475569;">KP ${fac.kp.toFixed(1)} km</div>
+                ${fac.note ? `<div style="font-size:11px;color:#334155;margin-top:4px;">${escapeHtml(fac.note)}</div>` : ''}
+              </div>
+            `;
+
+            const marker = L.marker([fac.lat, fac.lng], { icon }).bindPopup(popupHtml);
+            marker.facilityId = fac.id;
+            marker.addTo(this.markerLayer);
+          });
+        },
+
+        focusRoute(hw, animate = true) {
+          const entry = this.routeEntries.get(hw.id);
+          if (!entry) return;
+          const bounds = entry.main.getBounds();
+          this.map.fitBounds(bounds, {
+            padding: [48, 48],
+            maxZoom: 11,
+            animate
+          });
+        },
+
+        focusFacility(fac) {
+          if (!fac) return;
+          this.map.panTo([fac.lat, fac.lng], { animate: true });
+          this.markerLayer.eachLayer((layer) => {
+            if (layer.facilityId === fac.id) {
+              layer.openPopup();
+            }
+          });
+        },
+
+        resetView(animate = true) {
+          this.map.setView(APP_CONFIG.initialCenter, APP_CONFIG.initialZoom, { animate });
+        },
+
+        renderLegend(colorMode) {
+          const el = document.getElementById('map-legend');
+          if (!el) return;
+
+          if (colorMode === 'difficulty') {
+            const items = Object.entries(APP_CONFIG.difficultyLevels).map(([lv, info]) => `
+              <div class="legend-item">
+                <span class="legend-swatch" style="background:${info.color};"></span>
+                <span>Lv.${lv} ${escapeHtml(info.label)}</span>
+              </div>
+            `).join('');
+            el.innerHTML = `<div class="legend-title"><span>運転難易度ヒートマップ</span></div><div class="legend-list">${items}</div>`;
+          } else {
+            const items = Object.values(APP_CONFIG.categories).map((cat) => `
+              <div class="legend-item">
+                <span class="legend-swatch" style="background:${cat.color};"></span>
+                <span>${escapeHtml(cat.label)}</span>
+              </div>
+            `).join('');
+            el.innerHTML = `<div class="legend-title"><span>路線区分カラー</span></div><div class="legend-list">${items}</div>`;
+          }
+        }
+      };
+
+      /* =====================================================================
+       * 5. ハイウェイ案内パネルモジュール (NaviPanel)
+       *    ※Phase 3 (v0.3) で上り/下り切替・フィルタ・設備アイコン・JCT遷移を拡充
+       * ===================================================================== */
+      const NaviPanel = {
+        render(container, hw, onFacilityClick) {
+          const facilities = hw.facilities || [];
+          const itemsHtml = facilities.map((fac) => `
+            <button type="button" class="fac-item" data-fac-id="${escapeHtml(fac.id)}">
+              <div class="fac-left">
+                <span class="fac-type fac-type--${escapeHtml(fac.type)}">${escapeHtml(fac.type)}</span>
+                <div>
+                  <div class="fac-name">${escapeHtml(fac.name)}</div>
+                  ${fac.note ? `<div class="fac-note">${escapeHtml(fac.note)}</div>` : ''}
+                </div>
+              </div>
+              <span class="fac-kp">KP ${fac.kp.toFixed(1)}</span>
+            </button>
+          `).join('');
+
+          container.innerHTML = `
+            <div class="navi-hint">
+              主要施設サンプルを表示中です（施設クリックで地図へ移動）。<br>
+              全施設・上り/下り切替・種別フィルタ・設備アイコンは Phase 2〜3 で拡充予定です。
+            </div>
+            <div class="timeline">${itemsHtml}</div>
+          `;
+
+          container.querySelectorAll('.fac-item').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const target = facilities.find((f) => f.id === btn.dataset.facId);
+              if (target && typeof onFacilityClick === 'function') {
+                onFacilityClick(target);
+              }
+            });
+          });
+        }
+      };
+
+      /* =====================================================================
+       * 6. 運転難易度パネルモジュール (DifficultyPanel)
+       *    ※Phase 3 (v0.3) で SVG 5軸レーダーチャートを追加予定
+       * ===================================================================== */
+      const DifficultyPanel = {
+        render(container, hw) {
+          const lv = getDifficultyInfo(hw.difficulty.overall);
+          const stars = '★'.repeat(hw.difficulty.overall) + '☆'.repeat(5 - hw.difficulty.overall);
+
+          const scoresHtml = APP_CONFIG.scoreAxes.map((axis) => {
+            const val = Number(hw.difficulty.scores[axis.key] || 0);
+            const pct = Math.max(0, Math.min(100, (val / 5) * 100));
+            const color = getDifficultyInfo(Math.max(1, Math.min(5, Math.round(val)))).color;
+            return `
+              <div class="score-row">
+                <span class="score-label">${escapeHtml(axis.label)}</span>
+                <div class="score-track">
+                  <div class="score-fill" style="width:${pct}%;background:${color};"></div>
+                </div>
+                <span class="score-val">${val}/5</span>
+              </div>
+            `;
+          }).join('');
+
+          const hazardsHtml = (hw.difficulty.hazards || []).map((hz) => `
+            <div class="hazard-card">
+              <div class="hazard-section">${escapeHtml(hz.section)}</div>
+              <div class="hazard-title">${escapeHtml(hz.title)}</div>
+              <p class="hazard-advice">${escapeHtml(hz.advice)}</p>
+            </div>
+          `).join('');
+
+          container.innerHTML = `
+            <div class="diff-hero">
+              <div class="diff-hero-top">
+                <span class="lv-badge ${lv.badgeClass}">総合 Lv.${hw.difficulty.overall}（${escapeHtml(lv.label)}）</span>
+                <span class="diff-stars" style="color:${lv.color};" aria-label="5段階中${hw.difficulty.overall}">${stars}</span>
+              </div>
+              <p class="diff-summary">${escapeHtml(hw.difficulty.summary)}</p>
+            </div>
+
+            <div class="section-heading"><span>5評価軸スコア（高いほど高難度）</span></div>
+            <div class="score-list">${scoresHtml}</div>
+
+            <div class="section-heading"><span>要注意区間・難所ピックアップ</span></div>
+            ${hazardsHtml || '<p class="diff-summary">特筆すべき難所情報はまだ登録されていません。</p>'}
+          `;
+        }
+      };
+
+      /* =====================================================================
+       * 7. アプリ統合・状態管理モジュール (App)
+       * ===================================================================== */
+      const App = {
+        state: {
+          selectedHighwayId: null,
+          hoveredHighwayId: null,
+          colorMode: 'normal',
+          baseMap: 'pale',
+          activeTab: 'navi',
+          sheetCollapsed: false
+        },
+
+        init() {
+          this.parseInitialQuery();
+
+          const versionBadge = document.getElementById('version-badge');
+          if (versionBadge) versionBadge.textContent = APP_CONFIG.version;
+
+          MapController.init('map', {
+            onRouteClick: (id) => this.selectRoute(id, { animate: true }),
+            onRouteHover: (id, isOver) => this.handleHover(id, isOver),
+            onMapBlankClick: () => {
+              if (this.state.selectedHighwayId) {
+                this.clearSelection({ resetView: false });
+              }
+            }
+          });
+
+          this.bindEvents();
+          this.setBaseMap(this.state.baseMap);
+          this.setColorMode(this.state.colorMode);
+
+          if (this.state.selectedHighwayId) {
+            const exists = HIGHWAY_DATA.some((h) => h.id === this.state.selectedHighwayId);
+            if (exists) {
+              this.selectRoute(this.state.selectedHighwayId, { animate: false });
+            } else {
+              this.state.selectedHighwayId = null;
+              this.renderPanel();
+            }
+          } else {
+            this.renderPanel();
+          }
+
+          const params = new URLSearchParams(window.location.search);
+          if (params.get('selftest') === '1') {
+            setTimeout(() => this.runSelfTest(), 150);
+          }
+
+          requestAnimationFrame(() => {
+            document.body.classList.add('is-ready');
+          });
+        },
+
+        parseInitialQuery() {
+          const params = new URLSearchParams(window.location.search);
+          const mode = params.get('mode');
+          if (mode === 'difficulty' || mode === 'normal') {
+            this.state.colorMode = mode;
+          }
+          const tab = params.get('tab');
+          if (tab === 'difficulty' || tab === 'navi') {
+            this.state.activeTab = tab;
+          }
+          const base = params.get('basemap');
+          if (base && APP_CONFIG.tileLayers[base]) {
+            this.state.baseMap = base;
+          }
+          const route = params.get('route');
+          if (route) {
+            this.state.selectedHighwayId = route;
+          }
+        },
+
+        bindEvents() {
+          document.querySelectorAll('[data-mode]').forEach((btn) => {
+            btn.addEventListener('click', () => this.setColorMode(btn.dataset.mode));
+          });
+
+          document.querySelectorAll('[data-basemap]').forEach((btn) => {
+            btn.addEventListener('click', () => this.setBaseMap(btn.dataset.basemap));
+          });
+
+          document.getElementById('btn-reset-view')?.addEventListener('click', () => {
+            this.clearSelection({ resetView: true });
+          });
+
+          document.getElementById('btn-pill-reset')?.addEventListener('click', () => {
+            this.clearSelection({ resetView: false });
+          });
+
+          const handle = document.getElementById('sheet-handle');
+          if (handle) {
+            const toggleSheet = () => {
+              this.state.sheetCollapsed = !this.state.sheetCollapsed;
+              const panel = document.getElementById('info-panel');
+              const toggleText = document.getElementById('sheet-handle-toggle');
+              panel?.classList.toggle('is-collapsed', this.state.sheetCollapsed);
+              if (toggleText) {
+                toggleText.textContent = this.state.sheetCollapsed ? '▲ 展開する' : '▼ 折りたたむ';
+              }
+            };
+            handle.addEventListener('click', toggleSheet);
+            handle.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleSheet();
+              }
+            });
+          }
+        },
+
+        setColorMode(mode) {
+          this.state.colorMode = mode === 'difficulty' ? 'difficulty' : 'normal';
+          document.querySelectorAll('[data-mode]').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.dataset.mode === this.state.colorMode);
+          });
+          MapController.renderLegend(this.state.colorMode);
+          this.syncMapStyles();
+        },
+
+        setBaseMap(key) {
+          const validKey = APP_CONFIG.tileLayers[key] ? key : 'pale';
+          this.state.baseMap = validKey;
+          document.querySelectorAll('[data-basemap]').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.dataset.basemap === validKey);
+          });
+          MapController.setBaseMap(validKey);
+        },
+
+        handleHover(id, isOver) {
+          this.state.hoveredHighwayId = isOver ? id : (this.state.hoveredHighwayId === id ? null : this.state.hoveredHighwayId);
+          this.syncMapStyles();
+        },
+
+        selectRoute(id, { animate = true } = {}) {
+          const hw = HIGHWAY_DATA.find((item) => item.id === id);
+          if (!hw) return;
+
+          this.state.selectedHighwayId = hw.id;
+          this.state.sheetCollapsed = false;
+          document.getElementById('info-panel')?.classList.remove('is-collapsed');
+          const toggleText = document.getElementById('sheet-handle-toggle');
+          if (toggleText) toggleText.textContent = '▼ 折りたたむ';
+
+          this.syncMapStyles();
+          MapController.renderFacilityMarkers(hw);
+          MapController.focusRoute(hw, animate);
+          this.updateSelectionPill(hw);
+          this.renderPanel();
+        },
+
+        clearSelection({ resetView = false } = {}) {
+          this.state.selectedHighwayId = null;
+          this.syncMapStyles();
+          MapController.renderFacilityMarkers(null);
+          if (resetView) {
+            MapController.resetView(true);
+          }
+          this.updateSelectionPill(null);
+          this.renderPanel();
+        },
+
+        syncMapStyles() {
+          MapController.applyStyles({
+            colorMode: this.state.colorMode,
+            selectedId: this.state.selectedHighwayId,
+            hoveredId: this.state.hoveredHighwayId
+          });
+        },
+
+        updateSelectionPill(hw) {
+          const pill = document.getElementById('map-selection-pill');
+          const label = document.getElementById('pill-route-label');
+          if (!pill || !label) return;
+          if (hw) {
+            label.textContent = `${hw.code} ${hw.name} を強調中`;
+            pill.classList.add('is-visible');
+          } else {
+            label.textContent = '';
+            pill.classList.remove('is-visible');
+          }
+        },
+
+        renderPanel() {
+          const headerSlot = document.getElementById('panel-selected-header');
+          const tabSlot = document.getElementById('panel-sub-tabs');
+          const bodySlot = document.getElementById('panel-body');
+          const sheetTitle = document.getElementById('sheet-handle-title');
+          if (!headerSlot || !tabSlot || !bodySlot) return;
+
+          const hw = HIGHWAY_DATA.find((item) => item.id === this.state.selectedHighwayId);
+
+          if (!hw) {
+            headerSlot.innerHTML = '';
+            tabSlot.innerHTML = '';
+            if (sheetTitle) sheetTitle.textContent = `収録路線一覧（${HIGHWAY_DATA.length}路線）`;
+            this.renderOverview(bodySlot);
+            return;
+          }
+
+          if (sheetTitle) sheetTitle.textContent = `${hw.code} ${hw.name}`;
+
+          const cat = getCategoryInfo(hw.category);
+          const lv = getDifficultyInfo(hw.difficulty.overall);
+
+          headerSlot.innerHTML = `
+            <div class="selected-header ${cat.headerClass}">
+              <div class="sh-top">
+                <div class="sh-title-group">
+                  <span class="sh-code">${escapeHtml(hw.code)}</span>
+                  <h2 class="sh-name">${escapeHtml(hw.name)}</h2>
+                </div>
+                <button type="button" class="sh-close-btn" id="btn-panel-close">解除</button>
+              </div>
+              <div class="sh-meta">
+                <span>${escapeHtml(hw.endpoints.start)} 〜 ${escapeHtml(hw.endpoints.end)}</span>
+                <span>延長 ${hw.lengthKm.toFixed(1)} km</span>
+                <span>難易度 Lv.${hw.difficulty.overall}（${escapeHtml(lv.label)}）</span>
+              </div>
+            </div>
+          `;
+
+          document.getElementById('btn-panel-close')?.addEventListener('click', () => {
+            this.clearSelection({ resetView: false });
+          });
+
+          tabSlot.innerHTML = `
+            <div class="sub-tabs" role="tablist">
+              <button type="button" role="tab" class="sub-tab ${this.state.activeTab === 'navi' ? 'is-active' : ''}" data-tab="navi">🧭 ハイウェイ案内</button>
+              <button type="button" role="tab" class="sub-tab ${this.state.activeTab === 'difficulty' ? 'is-active' : ''}" data-tab="difficulty">📊 運転難易度</button>
+            </div>
+          `;
+
+          tabSlot.querySelectorAll('[data-tab]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              this.state.activeTab = btn.dataset.tab;
+              this.renderPanel();
+            });
+          });
+
+          if (this.state.activeTab === 'difficulty') {
+            DifficultyPanel.render(bodySlot, hw);
+          } else {
+            NaviPanel.render(bodySlot, hw, (fac) => MapController.focusFacility(fac));
+          }
+          bodySlot.scrollTop = 0;
+        },
+
+        renderOverview(container) {
+          const cardsHtml = HIGHWAY_DATA.map((hw) => {
+            const cat = getCategoryInfo(hw.category);
+            const lv = getDifficultyInfo(hw.difficulty.overall);
+            return `
+              <button type="button" class="route-card" data-route-id="${escapeHtml(hw.id)}">
+                <div class="route-card-left">
+                  <span class="route-code-badge" style="background:${escapeHtml(cat.color)};">${escapeHtml(hw.code)}</span>
+                  <div class="route-card-text">
+                    <div class="route-card-name">${escapeHtml(hw.name)}</div>
+                    <div class="route-card-sub">${escapeHtml(hw.regionLabel)} ・ ${escapeHtml(hw.endpoints.start)}〜${escapeHtml(hw.endpoints.end)}</div>
+                  </div>
+                </div>
+                <span class="lv-badge ${lv.badgeClass}">Lv.${hw.difficulty.overall}</span>
+              </button>
+            `;
+          }).join('');
+
+          container.innerHTML = `
+            <div class="intro-card">
+              <h2>使い方ガイド</h2>
+              <p>地図上の高速道路または下の一覧をクリックすると、その路線だけを強調表示し、施設情報と運転難易度を表示します。</p>
+              <p>上部の切替ボタンで「通常路線カラー」と「運転難易度ヒートマップ（Lv.1〜Lv.5）」を切り替えられます。</p>
+              <span class="phase-note">Phase 1 (v0.1)：初期検証用 ${HIGHWAY_DATA.length} 路線収録</span>
+            </div>
+
+            <div class="section-heading">
+              <span>収録路線クイック一覧</span>
+              <span>${HIGHWAY_DATA.length} 路線</span>
+            </div>
+            <div class="route-list">${cardsHtml}</div>
+          `;
+
+          container.querySelectorAll('.route-card').forEach((card) => {
+            card.addEventListener('click', () => {
+              this.selectRoute(card.dataset.routeId, { animate: true });
+            });
+          });
+        },
+
+        /* Google Chrome 自動検証用セルフテスト (?selftest=1 指定時のみ実行) */
+        runSelfTest() {
+          const errors = window.__hmErrors || [];
+          const results = {
+            leafletLoaded: typeof L !== 'undefined',
+            routeCount: MapController.routeEntries.size,
+            expectedRouteCount: HIGHWAY_DATA.length,
+            errorsCount: errors.length,
+            errors,
+            checks: {}
+          };
+
+          try {
+            // 1. ポリライン描画数チェック
+            results.checks.allRoutesRendered = results.routeCount === HIGHWAY_DATA.length;
+
+            // 2. 難易度ヒートマップ切替チェック
+            this.setColorMode('difficulty');
+            const c1Entry = MapController.routeEntries.get('shuto-c1');
+            results.checks.difficultyColorApplied =
+              c1Entry && c1Entry.main.options.color === APP_CONFIG.difficultyLevels[5].color;
+
+            // 3. 単一路線選択＆他路線減光チェック
+            this.selectRoute('tomei', { animate: false });
+            const tomeiEntry = MapController.routeEntries.get('tomei');
+            const doouEntry = MapController.routeEntries.get('doou');
+            results.checks.selectedHighlighted =
+              tomeiEntry.main.options.opacity === 1 && tomeiEntry.main.options.weight >= 7;
+            results.checks.othersDimmed = doouEntry.main.options.opacity <= 0.2;
+            results.checks.facilityMarkersMounted = MapController.markerLayer.getLayers().length > 0;
+
+            // 4. 選択解除＆復元チェック
+            this.clearSelection({ resetView: false });
+            results.checks.clearedRestored =
+              doouEntry.main.options.opacity >= 0.85 &&
+              MapController.markerLayer.getLayers().length === 0;
+
+            // 5. 通常モード復帰チェック
+            this.setColorMode('normal');
+            results.checks.normalColorRestored =
+              c1Entry.main.options.color === '#0284c7';
+          } catch (err) {
+            errors.push(String(err));
+            results.errorsCount = errors.length;
+          }
+
+          const allChecksPass =
+            results.leafletLoaded &&
+            results.errorsCount === 0 &&
+            Object.values(results.checks).every(Boolean);
+
+          document.body.dataset.selftest = allChecksPass ? 'PASS' : 'FAIL';
+
+          let out = document.getElementById('selftest-result');
+          if (!out) {
+            out = document.createElement('div');
+            out.id = 'selftest-result';
+            out.hidden = true;
+            document.body.appendChild(out);
+          }
+          out.textContent = JSON.stringify(results);
+        }
+      };
+
+      /* グローバルエラー捕捉（セルフテスト検出用） */
+      window.__hmErrors = [];
+      window.addEventListener('error', (e) => {
+        window.__hmErrors.push(e.message || String(e));
+      });
+      window.addEventListener('unhandledrejection', (e) => {
+        window.__hmErrors.push(String(e.reason || e));
+      });
+
+      document.addEventListener('DOMContentLoaded', () => App.init());
+    })();
+  </script>
+</body>
+</html>
