@@ -1,10 +1,10 @@
-HighwayMap v0.1 — 全国高速道路マップアプリ
+HighwayMap v0.2 — 全国高速道路マップアプリ
 ================================================
 
 【概要】
-日本全国の高速道路・自動車道を地図上で強調表示し、路線ごとの施設順（IC / SIC / JCT / SA / PA）や
+日本全国の高速道路・自動車道を実測道路データで地図上に強調表示し、路線ごとの施設順（IC / SIC / JCT / SA / PA）や
 5段階の運転難易度を確認できる、自己完結型（単一HTML）のインタラクティブマップアプリです。
-※v0.1 は Phase 1 初期実装版として、全国12の代表路線を検証用に収録しています。
+v0.2 では北海道〜沖縄の全国30路線（9,363 頂点・1,136 施設）を収録しています。
 
 【動作環境】
 - ブラウザ: Google Chrome（推奨・検証対象）
@@ -12,7 +12,7 @@ HighwayMap v0.1 — 全国高速道路マップアプリ
 - インストール／ビルド環境: 不要
 
 【起動方法】
-1. HighwayMap_v0.1.html を Google Chrome で開くだけで起動します。
+1. HighwayMap_v0.2.html を Google Chrome で開くだけで起動します。
    （ファイルをダブルクリックするか、Chrome のウィンドウへドラッグ＆ドロップしてください）
 
 【主な操作方法】
@@ -23,11 +23,13 @@ HighwayMap v0.1 — 全国高速道路マップアプリ
 - ベースマップ切替: 地図左上のボタンで「淡色地図」「ダーク」「標準地図」を切り替えられます。
 - 施設へ移動: 情報パネルの「ハイウェイ案内」タブで施設をクリックすると、地図上の該当施設へ移動してポップアップを表示します。
 
-【地図データ出典】
+【地図・道路データ出典】
 - 国土地理院（淡色地図 / 標準地図）: https://maps.gsi.go.jp/development/ichiran.html
-- OpenStreetMap contributors / CARTO（ダークマップ）
+- 国土交通省 国土数値情報（高速道路時系列データ N06・2025年版）: https://nlftp.mlit.go.jp/ksj/
+- OpenStreetMap contributors（東京湾アクアライン道路ジオメトリ / CARTOダークマップ）
+- CARTO（ダークマップタイル）: https://carto.com/attributions
 
 【同梱ファイル（配布ZIP）】
-- HighwayMap_v0.1.html : アプリ本体
+- HighwayMap_v0.2.html : アプリ本体
 - CHANGELOG.txt          : 更新履歴
 - README.txt             : 本説明書
